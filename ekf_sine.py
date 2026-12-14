@@ -22,6 +22,9 @@ from scipy.optimize import brentq, minimize_scalar
 from DifferentialRobot import DifferentialRobot
 
 from navigation.pure_pursuit import pure_pursuit, pure_pursuit_following_sine
+from navigation.ekf import ekf_predict, ekf_update
+from robot.motion_model import motion_model, jacob_f
+from sensors.observation_model import observation_model, jacob_h
 
 np.random.seed(42)
 # Covariance for EKF simulation
@@ -49,16 +52,16 @@ A = 1
 
 show_animation = True
 
-def calc_Q(yaw):
-    B = np.array([[math.cos(yaw), 0],
-                  [math.sin(yaw), 0],
-                  [0, D_T_small]])
+# def calc_Q(yaw):
+#     B = np.array([[math.cos(yaw), 0],
+#                   [math.sin(yaw), 0],
+#                   [0, D_T_small]])
     
-    u = np.diag([SIGMA_D, SIGMA_W])**2
+#     u = np.diag([SIGMA_D, SIGMA_W])**2
 
-    Q = B @ u @ B.T
+#     Q = B @ u @ B.T
 
-    return Q
+#     return Q
 
 
 def calc_input(x, current_t,v=0.1):
@@ -95,81 +98,81 @@ def add_noise(u):
 
     return ud
 
-def motion_model(x, u):
-    F = np.array([[1.0, 0, 0],
-                  [0, 1.0, 0],
-                  [0, 0, 1.0]])
+# def motion_model(x, u):
+#     F = np.array([[1.0, 0, 0],
+#                   [0, 1.0, 0],
+#                   [0, 0, 1.0]])
 
-    B = np.array([[math.cos(x[2, 0]), 0],
-                  [math.sin(x[2, 0]), 0],
-                  [0.0, D_T_small]])
+#     B = np.array([[math.cos(x[2, 0]), 0],
+#                   [math.sin(x[2, 0]), 0],
+#                   [0.0, D_T_small]])
 
-    x = F @ x + B @ u
+#     x = F @ x + B @ u
 
-    return x
-
-
-def observation_model(x):
-    H = np.array([
-        [1, 0, 0],
-        [0, 1, 0]
-    ])
-
-    z = H @ x
-
-    return z
+#     return x
 
 
-def jacob_f(x, u):
-    """
-    Jacobian of Motion Model
+# def observation_model(x):
+#     H = np.array([
+#         [1, 0, 0],
+#         [0, 1, 0]
+#     ])
 
-    motion model
-    x_{t+1} = x_t+v*dt*cos(yaw)
-    y_{t+1} = y_t+v*dt*sin(yaw)
-    yaw_{t+1} = yaw_t+omega*dt
-    v_{t+1} = v{t}
-    so
-    dx/dyaw = -v*dt*sin(yaw)
-    dx/dv = dt*cos(yaw)
-    dy/dyaw = v*dt*cos(yaw)
-    dy/dv = dt*sin(yaw)
-    """
-    yaw = x[2, 0]
-    d = u[0, 0]
-    jF = np.array([
-        [1.0, 0.0, -d * math.sin(yaw)],
-        [0.0, 1.0, d * math.cos(yaw)],
-        [0.0, 0.0, 1.0]])
+#     z = H @ x
 
-    return jF
+#     return z
 
-def jacob_h():
-    # Jacobian of Observation Model
-    jH = np.array([
-        [1, 0, 0],
-        [0, 1, 0]
-    ])
 
-    return jH
+# def jacob_f(x, u):
+#     """
+#     Jacobian of Motion Model
 
-def ekf_predict(xEst, PEst, u):
-    xPred = motion_model(xEst, u)
-    jF = jacob_f(xEst, u)
-    PPred = jF @ PEst @ jF.T + calc_Q(xEst[2,0])
+#     motion model
+#     x_{t+1} = x_t+v*dt*cos(yaw)
+#     y_{t+1} = y_t+v*dt*sin(yaw)
+#     yaw_{t+1} = yaw_t+omega*dt
+#     v_{t+1} = v{t}
+#     so
+#     dx/dyaw = -v*dt*sin(yaw)
+#     dx/dv = dt*cos(yaw)
+#     dy/dyaw = v*dt*cos(yaw)
+#     dy/dv = dt*sin(yaw)
+#     """
+#     yaw = x[2, 0]
+#     d = u[0, 0]
+#     jF = np.array([
+#         [1.0, 0.0, -d * math.sin(yaw)],
+#         [0.0, 1.0, d * math.cos(yaw)],
+#         [0.0, 0.0, 1.0]])
 
-    return xPred, PPred
+#     return jF
 
-def ekf_update(xPred, PPred, z, u):
-    #  Update
-    jH = jacob_h()
-    zPred = observation_model(xPred)
-    y = z - zPred
-    S = jH @ PPred @ jH.T + R
-    K = PPred @ jH.T @ np.linalg.inv(S)
-    xEst = xPred + K @ y
-    PEst = (np.eye(len(xEst)) - K @ jH) @ PPred
-    return xEst, PEst
+# def jacob_h():
+#     # Jacobian of Observation Model
+#     jH = np.array([
+#         [1, 0, 0],
+#         [0, 1, 0]
+#     ])
+
+#     return jH
+
+# def ekf_predict(xEst, PEst, u):
+#     xPred = motion_model(xEst, u)
+#     jF = jacob_f(xEst, u)
+#     PPred = jF @ PEst @ jF.T + calc_Q(xEst[2,0])
+
+#     return xPred, PPred
+
+# def ekf_update(xPred, PPred, z, u):
+#     #  Update
+#     jH = jacob_h()
+#     zPred = observation_model(xPred)
+#     y = z - zPred
+#     S = jH @ PPred @ jH.T + R
+#     K = PPred @ jH.T @ np.linalg.inv(S)
+#     xEst = xPred + K @ y
+#     PEst = (np.eye(len(xEst)) - K @ jH) @ PPred
+#     return xEst, PEst
 
 
 # def pure_pursuit(current_pos, v = 0.1, LD = 1):
